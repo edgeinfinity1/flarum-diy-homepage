@@ -74,6 +74,9 @@ class Config
             if (! is_array($settings)) {
                 throw new InvalidArgumentException('Widget settings must be an object.');
             }
+            if (in_array($widget['type'], ['discussions', 'stats'], true) && array_key_exists('realtime', $settings) && !is_bool($settings['realtime'])) {
+                throw new InvalidArgumentException('realtime must be a boolean.');
+            }
             // HTML is administrator-authored source, not a text block or a URL.
             // Preserve it verbatim; third-party widget settings remain untouched.
             if ($widget['type'] === 'html' && array_key_exists('html', $settings)
@@ -87,7 +90,13 @@ class Config
                 throw new InvalidArgumentException('Invalid divider style.');
             }
             self::number($settings, 'actionsSafeWidth', 1, 100, true);
-            self::booleans($settings, ['animateNumbers']);
+            if ($widget['type'] === 'stats') {
+                if (array_key_exists('animateNumbers', $settings) && !in_array($settings['animateNumbers'], [false, true, 'none', 'traditional', 'mechanical'], true)) {
+                    throw new InvalidArgumentException('Invalid statistics animation mode.');
+                }
+            } else {
+                self::booleans($settings, ['animateNumbers']);
+            }
             if (isset($settings['actionsAlign']) && !in_array($settings['actionsAlign'], ['left','center','right'], true)) {
                 throw new InvalidArgumentException('Invalid actions alignment.');
             }

@@ -10,6 +10,7 @@ import { t, parseConfig } from '../common/utils';
 import HomePage from './components/HomePage';
 import WidgetCard from './components/WidgetCard';
 import sidebarDropdowns from './sidebarDropdowns';
+import { connectWidgetUpdates } from './widgetActivity';
 import HtmlWidget from './components/HtmlWidget';
 import { BannerWidget, ImageWidget, NoticeWidget, LinksWidget, SearchWidget, FoFWidget, DividerWidget } from './components/ContentWidgets';
 import { DiscussionsWidget, UsersWidget, StatsWidget } from './components/DataWidgets';
@@ -23,11 +24,18 @@ Object.entries(components).forEach(([type, component]) => { app.diyHomepage.get(
 app.initializers.add('edgeinfinity/diy-homepage', () => {
   sidebarDropdowns();
   const attributes = app.data.resources.find((resource) => resource.type === 'forums')?.attributes || {};
-  app.routes.home = { path: '/home', component: HomePage };
   if (attributes.defaultRoute === '/home') {
-    // Core remaps the last default route to /. Keep the named /home route as a stable alias.
-    app.routes.homeDefault = { path: '/home', component: HomePage };
+    // Core assigns / to the last route with the configured path. Old in-app
+    // links still resolve, including the query and fragment under a subdirectory.
+    app.routes.homeAlias = { path: '/home', resolver: {
+      onmatch: (_, path) => {
+        m.route.set(app.route('home') + path.replace(/^[^?#]*/, ''), null, { replace: true });
+        return m.route.SKIP;
+      },
+    } };
   }
+  app.routes.home = { path: '/home', component: HomePage };
+  connectWidgetUpdates();
 
   extend(IndexSidebar.prototype, 'navItems', function (items) {
     const onHome = app.current.matches(HomePage);

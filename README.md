@@ -82,7 +82,7 @@ Requires PHP `^8.3` and Flarum `^2.0.2`. FoF Widgets Core is optional. Compiled 
 Install the stable package from [Packagist](https://packagist.org/packages/edgeinfinity/diy-homepage) in your Flarum directory:
 
 ```sh
-composer require edgeinfinity/diy-homepage:"^0.1.8"
+composer require edgeinfinity/diy-homepage:"^0.1.9"
 php flarum cache:clear
 ```
 
@@ -101,7 +101,13 @@ The **Forum root homepage** setting has three modes. With Flarum's normal All Di
 | Guests only | DIY Homepage | All Discussions |
 | Disabled | All Discussions | All Discussions |
 
-/home always opens DIY Homepage. Other configured forum defaults are retained for users outside the selected audience; a global /home default falls back to /all when this setting excludes that user. Existing installations keep their previous behavior, and new installations default to guests only.
+The Home link uses `/` when DIY Homepage is the visitor’s default. Existing `/home` links then redirect to the root and retain their query string. Other visitors use `/home` and keep their configured forum default, with All Discussions as the fallback for a global `/home` default. New installations default to guests only.
+
+Discussion collections and statistics each have a **Real-time updates** switch in the widget’s Content tab. It defaults to on, including for existing widgets. With Flarum Realtime list updates enabled, a discussion collection shows a refresh button for matching activity and follows the configured countdown. Zero selects manual refresh for discussions. Statistics refresh as soon as activity arrives.
+
+Online counts also refresh when a member joins FoF Online Users Widget’s presence channel, if the viewer may join it. Every reader with count permission gets a fresh count each minute while the homepage tab is visible, including guests and forums without FoF or Realtime. Each metric uses its configured activity window.
+
+In a statistics widget’s **Loading and placeholders** tab, choose **No animation**, **Traditional** or **Mechanical clock**. Traditional is the default. It counts up once on first display, like Flarum’s CommunityPulse, then shows subsequent values immediately. Mechanical clock rolls only the digits that change. Both animated modes respect reduced motion.
 
 Use {username}, {displayName}, {forumTitle} and {forumDescription} in display text. Visitors receive a translated Guest name. Double braces, such as {{username}}, keep the token literal. Text is escaped by the renderer; variables do not expand in URLs or queries.
 

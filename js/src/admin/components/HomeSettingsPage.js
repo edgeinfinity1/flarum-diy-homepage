@@ -4,7 +4,7 @@ import Button from 'flarum/common/components/Button';
 import Switch from 'flarum/common/components/Switch';
 import Form from 'flarum/common/components/Form';
 import Icon from 'flarum/common/components/Icon';
-import { t, text, parseConfig, validConfig } from '../../common/utils';
+import { t, text, parseConfig, validConfig, statsAnimationModes, statsAnimationMode } from '../../common/utils';
 import registerFoFWidgets from '../../common/fofBridge';
 import { backgroundPalette, textBlocks, defaultStats, safeColor } from '../../common/presentation';
 
@@ -192,7 +192,7 @@ export default class HomeSettingsPage extends ExtensionPage {
           this.select(this.newType, Object.fromEntries(app.diyHomepage.all().map(([id, definition]) => [id, definition.label || id])), (value) => { this.newType = value; }, { 'aria-label': text('admin.widget_type') }),
           m(Button, { className: 'Button Button--primary', icon: 'fas fa-plus', onclick: () => this.add(), disabled: this.config.widgets.length >= 50 }, t('admin.add_widget')),
           m(Button, { className: 'Button', icon: 'fas fa-plus', onclick: () => this.add('configOnly'), disabled: this.config.widgets.length >= 50 }, t('admin.add_config_only')),
-          m('a.Button', { href: app.forum.attribute('baseUrl') + '/home', target: '_blank', rel: 'noopener' }, [
+          m('a.Button', { href: app.forum.attribute('baseUrl') + (app.forum.attribute('defaultRoute') === '/home' ? '/' : '/home'), target: '_blank', rel: 'noopener' }, [
             m(Icon, { name: 'fas fa-arrow-up-right-from-square' }), ' ', t('admin.open_home'),
           ]),
         ]),
@@ -292,7 +292,11 @@ export default class HomeSettingsPage extends ExtensionPage {
           ['discussions','users','stats'].includes(widget.type) && this.field(t('admin.load_mode'), this.select(widget.settings?.loadMode || 'preload', Object.fromEntries(['preload','async'].map((name) => [name, t('admin.load_modes.' + name)])), (value) => this.update(widget, 'loadMode', value, true)), t('admin.load_mode_help')),
           this.field(t('admin.loading_height'), this.number(widget.loadingHeight ?? '', (value) => this.update(widget, 'loadingHeight', value), 0, 3000, 1, text('admin.automatic')), t('admin.loading_height_help')),
           widget.type === 'fof' && m('p.helpText', t('admin.fof_loading_help')),
-          widget.type === 'stats' && m(Switch, { state: widget.settings?.animateNumbers !== false, onchange: (value) => this.update(widget, 'animateNumbers', value, true) }, t('admin.animate_numbers')),
+          widget.type === 'stats' && this.field(t('admin.animate_numbers'), this.select(
+            statsAnimationMode(widget.settings?.animateNumbers),
+            Object.fromEntries(statsAnimationModes.map((mode) => [mode, t('admin.number_animations.' + mode)])),
+            (mode) => this.update(widget, 'animateNumbers', mode, true)
+          ), t('admin.number_animation_help')),
         ]),
         (widget.type === 'banner' || (definition?.fields || []).some((field) => ['links','actions'].includes(field.key))) && this.widgetSection('actions', [
           ...(definition?.fields || []).filter((field) => ['links','actions'].includes(field.key)).map((field) => this.settingField(widget, field)),

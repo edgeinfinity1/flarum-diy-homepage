@@ -23,7 +23,9 @@ class StatsController implements RequestHandlerInterface
         $actor = RequestUtil::getActor($request);
         $actor->assertCan('viewForum');
 
-        $id = $request->getQueryParams()['widget'] ?? null;
+        $params = $request->getQueryParams();
+        $id = $params['widget'] ?? null;
+        $onlineOnly = ($params['only'] ?? null) === 'online';
         $config = Config::decode($this->settings->get('edgeinfinity-diy-homepage.config'));
         $widget = null;
         foreach ($config['widgets'] as $candidate) {
@@ -39,7 +41,7 @@ class StatsController implements RequestHandlerInterface
         $items = [];
         $memo = [];
         foreach ($widget['settings']['stats'] ?? Config::defaultStats() as $item) {
-            if (($item['enabled'] ?? true) === false) continue;
+            if (($item['enabled'] ?? true) === false || ($onlineOnly && $item['metric'] !== 'online')) continue;
             $key = json_encode([$item['metric'], $item['days'] ?? 7, $item['minutes'] ?? 5, $item['tag'] ?? '', $item['postType'] ?? 'comment']);
             if (!array_key_exists($key, $memo)) $memo[$key] = $this->stats->value($item, $actor);
             if ($memo[$key] === null) continue; // Omit protected metrics, not a misleading zero.
@@ -52,6 +54,6 @@ class StatsController implements RequestHandlerInterface
                 'count' => $memo[$key],
             ];
         }
-        return new JsonResponse(['items' => $items]);
+        return new JsonResponse(['items' => $items], 200, ['Cache-Control' => 'private, no-store']);
     }
 }

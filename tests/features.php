@@ -23,6 +23,7 @@ class FeatureSettings implements SettingsRepositoryInterface {
     public function delete(string $keyLike): void { throw new RuntimeException('Unexpected delete'); }
 }
 $checks=0;
+$url = require __DIR__.'/forum-url.php';
 $check=function($ok,$name)use(&$checks){if(!$ok)throw new RuntimeException($name);$checks++;};
 foreach(['enabled','disabled','guests'] as $mode) foreach([true,false] as $guest) foreach(['/all','/tags','/home'] as $default) {
     $settings=new FeatureSettings(['edgeinfinity-diy-homepage.home_mode'=>$mode,'default_route'=>$default]);
@@ -40,7 +41,7 @@ foreach(['enabled','disabled','guests'] as $mode) foreach([true,false] as $guest
             public function handle(ServerRequestInterface $request):ResponseInterface{$this->request=$request;return new JsonResponse([],200,['X-Downstream'=>'yes']);}
         };
         $request=RequestUtil::withActor(new ServerRequest([],[],'/','GET'),$guest?new Guest():new User())->withAttribute('routeName',$route)->withAttribute('routeParameters',['original'=>1]);
-        $response=(new GuestHomepage($settings,$factory))->process($request,$next);
+        $response=(new GuestHomepage($settings,$factory,$url))->process($request,$next);
         $expected=$route==='default'&&$home?'diy-homepage':($route==='default'&&$default==='/home'?'index':$route);
         $check($next->request->getAttribute('routeName')===$expected,'HTTP routing '.$mode.' '.$default.' '.$route);
         if($factory->target!==null){

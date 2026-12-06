@@ -48,15 +48,16 @@ $cases = [
     ['1', new Guest(), 'index', false],
     ['1', new Guest(), 'diy-homepage', false],
 ];
+$url = require __DIR__.'/forum-url.php';
 foreach ($cases as [$enabled, $actor, $route, $changes]) {
     $original = fn () => new JsonResponse(['original' => true]);
-    $request = RequestUtil::withActor(new ServerRequest([], [], '/', 'GET'), $actor)
+    $request = RequestUtil::withActor(new ServerRequest([], [], ($route === 'diy-homepage' ? '/home' : '/').'?x=a%2Fb', 'GET'), $actor)
         ->withAttribute('routeName', $route)
         ->withAttribute('routeHandler', $original)
         ->withAttribute('routeParameters', ['original' => 1]);
     $factory = new TestFactory();
     $next = new Downstream();
-    $response = (new GuestHomepage(new TestSettings($enabled), $factory))->process($request, $next);
+    $response = (new GuestHomepage(new TestSettings($enabled), $factory, $url))->process($request, $next);
     if ($response->getHeaderLine('X-Test-Downstream') !== 'preserved' || !$next->request) {
         throw new RuntimeException('Subsequent maintenance, CSRF and response-header middleware must still execute.');
     }
@@ -65,6 +66,10 @@ foreach ($cases as [$enabled, $actor, $route, $changes]) {
             || $factory->content !== Home::class || $next->request->getAttribute('routeParameters') !== []) {
             throw new RuntimeException('Guest default route was not rewritten correctly.');
         }
+    } elseif ($route === 'diy-homepage' && $enabled && $actor->isGuest()) {
+        $redirect = ($next->request->getAttribute('routeHandler'))($next->request, []);
+        if ($redirect->getStatusCode() !== 302 || $redirect->getHeaderLine('Location') !== 'https://example.test/forum/?x=a%2Fb'
+            || !str_contains($redirect->getHeaderLine('Cache-Control'), 'no-store')) throw new RuntimeException('Incorrect actor-specific redirect');
     } elseif ($next->request !== $request || $factory->content !== null) {
         throw new RuntimeException('An unrelated route or actor was changed.');
     }

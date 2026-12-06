@@ -32,11 +32,11 @@ The READMEs include [English](../README.md#screenshots) and [Simplified Chinese]
 Install the stable package from Packagist in your Flarum directory:
 
 ```sh
-composer require edgeinfinity/diy-homepage:"^0.1.8"
+composer require edgeinfinity/diy-homepage:"^0.1.9"
 php flarum cache:clear
 ```
 
-The `^0.1.8` constraint accepts compatible 0.1.x updates. To update within that range, back up your forum and exported layout, then run `composer update edgeinfinity/diy-homepage --with-dependencies` and clear Flarum's cache. If you previously added the temporary GitHub VCS repository for evaluation, remove it with `composer config --unset repositories.diy-homepage` before switching to the stable constraint. Node.js is not required for installation.
+The `^0.1.9` constraint accepts compatible 0.1.x updates. To update within that range, back up your forum and exported layout, then run `composer update edgeinfinity/diy-homepage --with-dependencies` and clear Flarum's cache. If you previously added the temporary GitHub VCS repository for evaluation, remove it with `composer config --unset repositories.diy-homepage` before switching to the stable constraint. Node.js is not required for installation.
 
 Enable **DIY Homepage** in the administration panel, then open its extension settings. A generic five-widget layout is supplied. Changes to the visual editor take effect after **Save Changes**; reload open forum pages to load the new configuration.
 
@@ -44,7 +44,7 @@ Enable **DIY Homepage** in the administration panel, then open its extension set
 
 `/home` always opens the homepage. Its navigation item appears before All Discussions. The navigation label, page-hero heading/subtitle and sticky sidebar are configurable. The **Show the top Flarum banner** switch is enabled by default and controls only the DIY homepage banner, without affecting All Discussions or other pages. The hero uses Flarum's `Hero` component and `WelcomeHero` styling. A blank heading falls back to the navigation label; a custom heading does not change the navigation or browser tab title. Its optional heading icon accepts Font Awesome classes (default `fas fa-house`) or an image URL, with a separate visibility switch. Its plain-text subtitle supports line breaks and can be left empty; it is independent of the global welcome message and its dismiss preference.
 
-The **Forum root homepage** mode (setting suffix home_mode) accepts enabled, disabled and guests. Enabled makes / the DIY homepage for everyone. Guests does so only for signed-out visitors. Disabled uses the configured forum default. If the global default is /home but the mode excludes the actor, / falls back to All Discussions. /home remains directly accessible in every mode; this is an entry-point policy, not an access restriction.
+The **Forum root homepage** mode (setting suffix home_mode) accepts enabled, disabled and guests. Enabled makes / the DIY homepage for everyone. Guests does so only for signed-out visitors. Disabled uses the configured forum default. If the global default is /home but the mode excludes the actor, / falls back to All Discussions. The navigation link and canonical URL use the actor’s home address. A legacy `/home` link redirects to `/` only for an actor whose default page is DIY Homepage. Query parameters and installation subdirectories are preserved.
 
 When home_mode has not been saved, the existing global /home default continues to mean everyone; otherwise the legacy guest_home flag is honored. New installations retain the guest-only default. HTTP middleware, API defaultRoute and canonical URLs share the same policy. No personal user preference or database migration is added.
 
@@ -82,7 +82,15 @@ The server parser follows the current locale's core author, created, hidden, unr
 
 Loading states render the widget's background immediately. Discussions and users reserve rows according to their configured limit; statistics render their configured labels before counts arrive. An optional instance-level `loadingHeight` (0–3000px, blank or 0 for automatic) overrides the minimum reserved content height while loading. Imported FoF providers retain their own loading behavior and permissions. Their standard loading indicators reserve 120px initially, then reuse the measured height for the same widget, actor and viewport. Measurements are held in session storage for up to 30 minutes and never contain record data. Provider preloading remains controlled by FoF Widgets Core and the provider.
 
-Statistics count up after loading with an ease-out animation. The units stay at the right edge as additional digits extend to the left. `settings.animateNumbers: false` disables it. The final width and accessible value remain stable during animation, and the browser's reduced-motion preference disables the animation automatically.
+Choose **Number animation** in each statistics widget’s **Loading and placeholders** tab. The selected style is stored in `settings.animateNumbers`.
+
+| Value | First display | Later updates |
+| --- | --- | --- |
+| `none` | Show the formatted value immediately | Show the new value immediately |
+| `traditional` (default) | Count up from zero over 1.2 seconds with cubic ease-out, as in Flarum’s CommunityPulse | Show the new value immediately |
+| `mechanical` | Roll the digits up from zero | Roll changed digits forward or backward by decimal place |
+
+Omitted values and the legacy boolean `true` select Traditional. Existing layouts with `false` select No animation. Both animated modes respect the browser’s reduced-motion preference, reserve space for the final value and expose the final count to assistive technology.
 
 Discussion **Show post excerpts** (`settings.showExcerpt`) defaults to true, independently of **Feature the first discussion** (`settings.featured`). Disabling it removes both ordinary and featured summaries, including when another route has already loaded posts into the frontend store. Ordinary summaries reuse FoF Synopsis when enabled, including its first/last-post selection, tag overrides and member display preferences. Homepage queries explicitly load the selected source post, so a direct visit and a return from All Discussions show the same summaries. Without FoF Synopsis, a plain first-post excerpt is used. Ordinary rows keep the core list padding without an extra homepage separator or row padding.
 
@@ -135,6 +143,14 @@ Banner `settings.decoration` accepts `enabled`, `orbits`, `icon`, `imageUrl`, `s
 Banners size their height from the text and actions plus padding, with no fixed minimum height. Background images and optional decorations do not force extra height; longer content expands the banner normally.
 
 ## Statistics and online privacy
+
+Discussion collections and statistics each accept `settings.realtime` (boolean, default `true`). Their **Content** tab exposes the switch. With Flarum Realtime discussion list updates enabled, discussion collections check their visible selections and search results, including sort and display limit. Each collection’s button refreshes its list. A positive Realtime release interval also refreshes the list after the countdown. Zero selects manual refresh for discussions. Both widget types check for missed changes after reconnecting.
+
+Statistics read their configured metrics as soon as discussion or post activity arrives, including when discussion lists use manual refresh. Activity received during a request is combined into one follow-up read.
+
+An enabled online metric also tracks arrivals on FoF Online Users Widget’s `presence-online` channel when Flarum Realtime and FoF are active and FoF allows the viewer to join. The FoF widget can be placed anywhere or omitted from the layout. Arrivals are grouped over 2–5 seconds before reading the saved online metrics from the stats endpoint. Each count respects its own activity window and the viewer’s permissions. Disconnecting leaves the member counted until their activity ages out.
+
+While the homepage tab is visible, online counts are also checked every minute, including for guests, count-only viewers and sites without the optional extensions. A hidden tab catches up on return if a read is due. The widget’s **Real-time updates** switch controls both paths. The Realtime discussion-list setting controls discussion and post activity separately.
 
 Each stats instance has `settings.stats`, an ordered list of `{id, metric, enabled, label?, icon?, ...filters}`. Without this list, the three original totals remain enabled. Each item can be switched off, reordered, added or removed:
 
@@ -287,7 +303,7 @@ From a full source checkout, run `composer install`, `composer validate --strict
 
 See [CONTRIBUTING.md](../CONTRIBUTING.md) and [RELEASING.md](../RELEASING.md) in a full Git checkout for build, CI and release procedures. Development-only files are omitted from distribution archives. Integration review also needs a running forum: guest/member routes, admin saves, data permissions, themes, responsive widths and the optional FoF bridge.
 
-No database migration or custom table is created. Disabling the extension removes its routes and restores the core default-route behavior while retaining its settings. Export the layout before uninstalling. Version 0.1.8 has been verified on Flarum 2.0.2; review compatibility with your theme and widget providers before deployment.
+No database migration or custom table is created. Disabling the extension removes its routes and restores the core default-route behavior while retaining its settings. Export the layout before uninstalling. Version 0.1.9 has been verified on Flarum 2.0.2; review compatibility with your theme and widget providers before deployment.
 
 ## Publishing releases and Packagist automation
 
@@ -310,7 +326,7 @@ Manage these under **Settings → Secrets and variables → Actions**. Tokens be
 
 1. Update `CHANGELOG.md`, `js/package.json` and the root package version in `js/package-lock.json`. Keep both lockfile version fields consistent. Update installation examples when the supported version range changes.
 2. Run the checks in [CONTRIBUTING.md](../CONTRIBUTING.md), rebuild the frontend if needed, and commit the release changes. Check the installation's guest/member routes, permissions and optional providers when behavior changes.
-3. Push the reviewed commit to `main` and wait for **Checks** to pass. Create and push an annotated version tag on that commit, for example `git tag -a v0.1.9 -m "DIY Homepage 0.1.9"` followed by `git push origin v0.1.9`.
+3. Push the reviewed commit to `main` and wait for **Checks** to pass. Create and push an annotated version tag on that commit, for example `git tag -a v0.1.10 -m "DIY Homepage 0.1.10"` followed by `git push origin v0.1.10`.
 4. Open **Releases → Draft a new release** on GitHub, select that existing tag, add release notes and click **Publish release**. Drafts do not trigger synchronization. Publishing a prerelease also triggers it; the supported tag suffixes are numbered alpha/beta/rc versions such as `v0.2.0-beta.1`.
 5. Check the **Publish to Packagist** workflow and the version on the package page. The workflow reruns the PHP, translation, frontend-build and publication-script checks against the selected tag before requesting an update. It then waits until Packagist's Composer P2 index reports that version at the exact tagged commit. A successful HTTP update request alone does not mark the job successful. The package-details API is cached for up to twelve hours, so the workflow verifies the installation index instead.
 

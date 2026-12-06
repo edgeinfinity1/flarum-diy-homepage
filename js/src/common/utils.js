@@ -25,6 +25,13 @@ export function widgetTitle(widget) {
 export const ids = (value = '') => [...new Set(String(value).trim().split(/[\s,]+/).filter((id) => /^\d+$/.test(id)))].slice(0, 20);
 export const limit = (value) => Math.max(1, Math.min(20, parseInt(value, 10) || 5));
 
+export const statsAnimationModes = ['none', 'traditional', 'mechanical'];
+export function statsAnimationMode(value) {
+  // Saved layouts used a boolean before the animation selector was added.
+  if (value === false) return 'none';
+  return statsAnimationModes.includes(value) ? value : 'traditional';
+}
+
 // Local paths are relative to the forum, including a Flarum installation in a subdirectory.
 export function safeUrl(value) {
   if (typeof value !== 'string' || !value || /[\u0000-\u0020\u007f\\]/.test(value) || value.startsWith('//')) return null;
@@ -148,6 +155,9 @@ export function validConfig(value) {
     for (const key of ['text', 'eyebrow', 'alt', 'caption', 'query', 'ids', 'placeholder', 'widgetId', 'sort', 'tone']) {
       if (settings[key] !== undefined && (typeof settings[key] !== 'string' || settings[key].length > 12000)) throw new Error(text('admin.invalid_config'));
     }
+    if (['discussions', 'stats'].includes(widget.type) && settings.realtime !== undefined && typeof settings.realtime !== 'boolean') throw new Error(text('admin.invalid_config'));
+    if (widget.type === 'stats' && settings.animateNumbers !== undefined && typeof settings.animateNumbers !== 'boolean'
+      && !statsAnimationModes.includes(settings.animateNumbers)) throw new Error(text('admin.invalid_config'));
     for (const key of ['featured', 'showBio', 'showExcerpt']) {
       if (settings[key] !== undefined && typeof settings[key] !== 'boolean') throw new Error(text('admin.invalid_config'));
     }

@@ -4,6 +4,7 @@ namespace EdgeInfinity\DiyHomepage;
 
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
+use Flarum\Extension\ExtensionManager;
 use Flarum\Post\Post;
 use Flarum\User\User;
 
@@ -14,7 +15,8 @@ class Stats
     public static function canViewOnline(User $actor): bool
     {
         // Existing permission to see identities also permits seeing their count.
-        return $actor->hasPermission(self::ONLINE_PERMISSION) || $actor->hasPermission('viewOnlineUsersWidget');
+        return $actor->hasPermission(self::ONLINE_PERMISSION)
+            || ($actor->hasPermission('viewOnlineUsersWidget') && resolve(ExtensionManager::class)->isEnabled('fof-online-users-widget'));
     }
 
     public function value(array $item, User $actor): ?int

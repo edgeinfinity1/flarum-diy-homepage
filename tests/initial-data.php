@@ -172,4 +172,57 @@ check($run([[...$widget,'audience'=>'guests']], $member) === [], 'Members must n
 check(isset($run([[...$widget,'audience'=>'members']], $member)['collection']), 'Members can preload their own widgets.');
 $responses->exchangeArray([['status'=>500]]);
 check(array_keys($run([$widget,[...$widget,'id'=>'stats','type'=>'stats']])) === ['stats'], 'Failed preload must leave other widgets intact and allow browser retry.');
+// Online presence signals must never turn a count request into a forum-wide snapshot.
+$container = Illuminate\Container\Container::getInstance();
+$container->instance(Flarum\Extension\ExtensionManager::class, $extensions);
+$actor = new class extends Flarum\User\User {
+    public array $grants = [];
+    public function can(string $ability, mixed $arguments = null): bool { return $ability === 'viewForum'; }
+    public function hasPermission(string $permission): bool { return in_array($permission, $this->grants, true); }
+};
+$actor->grants = ['viewOnlineUsersWidget'];
+check(!EdgeInfinity\DiyHomepage\Stats::canViewOnline($actor), 'Stale FoF grant is ignored when the provider is disabled.');
+$extensions->enabled[] = 'fof-online-users-widget';
+check(EdgeInfinity\DiyHomepage\Stats::canViewOnline($actor), 'Active FoF list permission includes the count.');
+$actor->grants = [EdgeInfinity\DiyHomepage\Stats::ONLINE_PERMISSION];
+array_pop($extensions->enabled);
+check(EdgeInfinity\DiyHomepage\Stats::canViewOnline($actor), 'Count-only permission works independently of FoF.');
+$values = new class extends EdgeInfinity\DiyHomepage\Stats {
+    public array $calls = [];
+    public function value(array $item, Flarum\User\User $actor): ?int {
+        $this->calls[] = $item['id'];
+        return $item['metric'] === 'online' && !self::canViewOnline($actor) ? null : ($item['minutes'] ?? 100);
+    }
+};
+$metrics = [
+    ['id'=>'short','metric'=>'online','minutes'=>2], ['id'=>'posts','metric'=>'posts'],
+    ['id'=>'long','metric'=>'online','minutes'=>15], ['id'=>'alias','metric'=>'online','minutes'=>2],
+    ['id'=>'off','metric'=>'online','minutes'=>30,'enabled'=>false],
+];
+$settings = new OverrideSettingsRepository(new UninstalledSettingsRepository, [
+    'edgeinfinity-diy-homepage.config'=>json_encode(['widgets'=>[
+        ['id'=>'summary','type'=>'stats','settings'=>['stats'=>$metrics]],
+        ['id'=>'private','type'=>'stats','audience'=>'guests'],
+    ]]),
+]);
+$controller = new EdgeInfinity\DiyHomepage\Api\StatsController($settings, $values, $translator);
+$request = Flarum\Http\RequestUtil::withActor(new Laminas\Diactoros\ServerRequest, $actor);
+$getStats = function (array $params) use ($controller, $request) {
+    $response = $controller->handle($request->withQueryParams($params));
+    check($response->getHeaderLine('Cache-Control') === 'private, no-store', 'Per-actor counts cannot be shared or reused.');
+    return json_decode((string) $response->getBody(), true)['items'];
+};
+$rows = $getStats(['widget'=>'summary','only'=>'online','minutes'=>60]);
+check(array_column($rows,'count','id') === ['short'=>2,'long'=>15,'alias'=>2], 'Use only saved visible online metrics and windows.');
+check($values->calls === ['short','long'], 'Online reads only evaluate each distinct configured window once.');
+$rows = $getStats(['widget'=>'summary']);
+check(array_column($rows,'id') === ['short','posts','long','alias'], 'Existing full stats responses retain every enabled row and its order.');
+$actor->grants = [];
+check($getStats(['widget'=>'summary','only'=>'online']) === [], 'Count-only response omits unauthorized metrics.');
+try {
+    $getStats(['widget'=>'private','only'=>'online']);
+    throw new RuntimeException('Wrong audience could read online metrics.');
+} catch (Flarum\Http\Exception\RouteNotFoundException) {
+    check(true, 'Audience restrictions also apply to online-only reads.');
+}
 echo $count." query/preload regression checks passed.\n";

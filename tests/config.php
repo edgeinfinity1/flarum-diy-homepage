@@ -40,6 +40,12 @@ foreach (['yes', 2, null, []] as $value) {
 check(rejected('{'), 'Malformed JSON must be rejected on save.');
 check(rejected(['version' => 2, 'widgets' => []]), 'Unsupported versions must be rejected.');
 $widget = ['id' => 'one', 'type' => 'notice', 'region' => 'main', 'settings' => []];
+foreach (['discussions', 'stats'] as $type) {
+    foreach ([[], ['realtime' => true], ['realtime' => false], ['realtime' => null], ['realtime' => 'false']] as $settings) {
+        $candidate = ['version' => 1, 'widgets' => [array_replace($widget, compact('type', 'settings'))]];
+        check(rejected($candidate) === (array_key_exists('realtime', $settings) && !is_bool($settings['realtime'])), 'Real-time option for '.$type);
+    }
+}
 foreach (['fullWidth', 'top', 'main', 'sidebar', 'configOnly'] as $region) {
     $regional = [...$widget, 'region' => $region];
     check(Config::validate(json_encode(['version' => 1, 'widgets' => [$regional]]))['widgets'][0] === $regional,
@@ -217,6 +223,16 @@ $value['widgets'][0]['settings']=['loadMode'=>'preload','animateNumbers'=>true,'
 $value['widgets'][0]['loadingHeight']=320;
 $value['widgets'][0]['background']=['mode'=>'solid','light'=>['imageFit'=>'manual','imageScale'=>145], 'dark'=>['imageFit'=>'manual','imageScale'=>75]];
 check(!rejected($value), 'Loading, typography and separate manual image scales must validate.');
+$statsLayout = ['version'=>1, 'widgets'=>[['id'=>'pulse', 'type'=>'stats', 'region'=>'sidebar', 'settings'=>[]]]];
+check(!rejected($statsLayout), 'Older statistics layouts may omit the animation option.');
+foreach ([true, false, 'none', 'traditional', 'mechanical'] as $animation) {
+    $statsLayout['widgets'][0]['settings']['animateNumbers'] = $animation;
+    check(Config::validate(json_encode($statsLayout)) === $statsLayout, 'Animation setting must round-trip without rewriting the layout.');
+}
+foreach ([null, 'clock', 'false', 0, [], ['mode'=>'none']] as $invalid) {
+    $statsLayout['widgets'][0]['settings']['animateNumbers'] = $invalid;
+    check(rejected($statsLayout), 'Invalid statistics animation accepted.');
+}
 foreach ([['loadMode','blocking'],['animateNumbers','true'],['titleFontSize',11],['titleFontSize',121],['titleFontFamily',[]],['titleFontFamily','serif; color: red'],['titleFontFamily',str_repeat('x',301)]] as [$key,$badValue]) {
     $bad=$value;
     $bad['widgets'][0]['settings'][$key]=$badValue;

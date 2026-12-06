@@ -14,8 +14,7 @@ export default class HomePage extends Page {
     super.oninit(vnode);
     this.bodyClass = 'App--index App--diy-homepage';
     this.config = parseConfig(app.forum.attribute('diyHomepage.config'));
-    const historyName = app.forum.attribute('defaultRoute') === '/home' ? 'homeDefault' : 'home';
-    app.history.push(historyName, app.forum.attribute('diyHomepage.navLabel') || text('forum.home'));
+    app.history.push('home', app.forum.attribute('diyHomepage.navLabel') || text('forum.home'));
   }
 
   oncreate(vnode) {

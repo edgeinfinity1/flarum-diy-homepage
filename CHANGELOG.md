@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.9 - 2026-12-06
+
+- Use the forum root for Home navigation and legacy links when DIY Homepage is the current visitor’s default.
+- Add per-widget real-time updates. Discussion collections follow Flarum Realtime’s update button and countdown. Statistics refresh automatically on activity.
+- Refresh visible online metrics on authorized FoF presence arrivals and every minute while the homepage tab is visible, including for count-only readers.
+- Statistics offer No animation, Traditional (default) and Mechanical clock in the Loading and placeholders tab. Existing layouts that disabled animation keep that choice.
+
 ## 0.1.8 - 2026-11-16
 
 - Add a Custom HTML widget for trusted administrator-authored fragments, with a source-only editor, server/client validation and the existing placement, audience, heading, background and FoF bridge controls.

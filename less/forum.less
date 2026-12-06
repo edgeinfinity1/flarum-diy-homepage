@@ -699,13 +699,25 @@
 }
 .DiyHome-skeletonNumber { width: 60px; line-height: inherit; }
 .DiyHome-count {
-  display: inline-grid;
-  // Separate properties avoid Less interpreting a slash as division.
-  > span { grid-row: 1; grid-column: 1; }
+  // The target reserves width while the traditional count grows toward it.
+  .DiyHome-traditionalCount { display: inline-grid; text-align: right; }
+  .DiyHome-traditionalCount > span { grid-row: 1; grid-column: 1; }
   .DiyHome-countWidth { visibility: hidden; }
-  // Keep the units at the right edge while larger values grow to the left.
-  // The hidden final value still reserves width; reduced motion uses the same layout.
-  .DiyHome-countValue { text-align: right; }
+  .DiyHome-countValue { display: inline-flex; direction: ltr; unicode-bidi: isolate; }
+  .DiyHome-digit { position: relative; overflow: hidden; }
+  .DiyHome-digitFace { display: block; }
+  // The final glyph reserves the column width while the reel moves above it.
+  .DiyHome-digit:has(.DiyHome-digitReel) > .DiyHome-digitFace { visibility: hidden; }
+  .DiyHome-digitReel {
+    position: absolute;
+    inset: 0 0 auto;
+    text-align: center;
+    > span { display: block; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .DiyHome-count .DiyHome-digit:has(.DiyHome-digitReel) > .DiyHome-digitFace { visibility: visible; }
+  .DiyHome-count .DiyHome-digitReel { display: none; }
 }
 .DiyHome-fof .DiyHome-providerLoading {
   background: var(--control-bg);

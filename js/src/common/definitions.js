@@ -3,6 +3,7 @@ import { text } from './utils';
 const field = (key, type = 'text', options) => ({ key, type, label: () => text('admin.fields.' + key), ...(options ? { options } : {}) });
 const option = (key) => () => text('admin.options.' + key);
 const sortOptions = { '-lastPostedAt': option('latest'), '-createdAt': option('newest'), '-commentCount': option('replies') };
+const realtimeField = { ...field('realtime', 'boolean'), default: true, help: () => text('admin.field_help.realtime') };
 
 export default function registerBuiltins(registry) {
   const definitions = {
@@ -28,9 +29,9 @@ export default function registerBuiltins(registry) {
     },
     discussions: {
       icon: 'far fa-comments',
-      defaults: { query: '', sort: '-lastPostedAt', limit: 5, featured: false, showExcerpt: true },
+      defaults: { query: '', sort: '-lastPostedAt', limit: 5, featured: false, showExcerpt: true, realtime: true },
       fields: [field('query'), field('ids'), field('sort', 'select', sortOptions), field('limit', 'number'), field('featured', 'boolean'),
-        { ...field('showExcerpt', 'boolean'), default: true, help: () => text('admin.field_help.showExcerpt') }],
+        { ...field('showExcerpt', 'boolean'), default: true, help: () => text('admin.field_help.showExcerpt') }, realtimeField],
     },
     users: {
       icon: 'fas fa-users',
@@ -39,8 +40,8 @@ export default function registerBuiltins(registry) {
     },
     stats: {
       icon: 'fas fa-chart-simple',
-      defaults: {},
-      fields: [field('stats', 'stats')],
+      defaults: { realtime: true, animateNumbers: 'traditional' },
+      fields: [{ ...realtimeField, help: () => text('admin.field_help.realtime_stats') }, field('stats', 'stats')],
     },
     links: {
       icon: 'fas fa-compass',

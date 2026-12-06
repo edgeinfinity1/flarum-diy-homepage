@@ -8,7 +8,10 @@ import DiscussionListItem from 'flarum/forum/components/DiscussionListItem';
 import Button from 'flarum/common/components/Button';
 import Icon from 'flarum/common/components/Icon';
 import { truncate } from 'flarum/common/utils/string';
-import { t, ids, limit } from '../../common/utils';
+import { t, ids, limit, statsAnimationMode } from '../../common/utils';
+import { discussionCollection, mayEnterCollection } from '../discussionCollection';
+import { listenToWidgetActivity } from '../widgetActivity';
+import { listenToOnlineActivity } from '../onlineActivity';
 import PostExcerpt from './PostExcerpt';
 import CountUp from './CountUp';
 import { defaultStats, statLabel } from '../../common/presentation';
@@ -44,6 +47,7 @@ class HomepageDiscussionListItem extends DiscussionListItem {
 class DataWidget extends Component {
   oninit(vnode) {
     super.oninit(vnode);
+    this.revision = 0;
     this.loading = true;
     this.records = [];
     const initial = app.data.diyHomepageData?.[this.attrs.widget.id];
@@ -56,17 +60,31 @@ class DataWidget extends Component {
     }
   }
 
-  load() {
-    this.loading = true;
-    this.error = false;
-    this.fetch().then((records) => {
-      this.records = records;
-    }).catch(() => {
-      this.error = true;
-    }).finally(() => {
-      this.loading = false;
-      m.redraw();
-    });
+  async load(background = false, ...args) {
+    const revision = ++this.revision;
+    if (!background) this.loading = true;
+    try {
+      const records = await this.fetch(...args);
+      if (this.revision === revision) {
+        this.records = records;
+        this.error = false;
+      }
+      return true;
+    } catch {
+      if (this.revision !== revision) return true;
+      if (!background || this.loading) this.error = true;
+      return false;
+    } finally {
+      if (this.revision === revision) {
+        this.loading = false;
+        m.redraw();
+      }
+    }
+  }
+
+  onremove(vnode) {
+    ++this.revision;
+    super.onremove(vnode);
   }
 
   status() {
@@ -93,49 +111,159 @@ class DataWidget extends Component {
   }
 }
 
-export class DiscussionsWidget extends DataWidget {
-  async fetch() {
-    const settings = this.attrs.settings;
-    const selected = ids(settings.ids);
-    const count = limit(settings.limit);
-    const include = ['user', 'lastPostedUser', ...(flarum.extensions['flarum-tags'] ? ['tags'] : [])];
-    if (settings.showExcerpt !== false) {
-      // FoF normally adds its selected relationship in DiscussionListState.
-      // Homepage requests are independent and must include it themselves.
-      include.push(app.forum.attribute('synopsis.excerpt_type') === 'last' ? 'lastPost' : 'firstPost');
-      if (settings.featured) include.push('firstPost');
+class RealtimeDataWidget extends DataWidget {
+  oninit(vnode) {
+    super.oninit(vnode);
+    if (this.attrs.settings.realtime !== false && app.data['flarum-realtime.release-discussion-updates']) {
+      this.unsubscribe = listenToWidgetActivity((...args) => this.activity(...args));
     }
-    const params = {
-      include: [...new Set(include)].join(','),
-      sort: ['-lastPostedAt', '-createdAt', '-commentCount'].includes(settings.sort) ? settings.sort : '-lastPostedAt',
-      // Fetch all selected IDs before applying the display limit, so API sort
-      // order cannot discard an administrator's first selected discussion.
-      page: { limit: selected.length || count, total: 0 },
-    };
-    const options = { errorHandler: () => {} };
-    const pinned = selected.length ? await app.store.find('discussions', selected, params, options) : [];
-    const records = pinned.sort((a, b) => selected.indexOf(a.id()) - selected.indexOf(b.id())).slice(0, count);
-    const seen = new Set(records.map((discussion) => discussion.id()));
-    // Selected discussions lead even when they do not match the search. Fetch
-    // enough search matches to fill around duplicates, honoring API pagination.
-    let offset = 0;
-    while (records.length < count) {
-      const result = await app.store.find('discussions', {
-        ...params,
-        ...(settings.query ? { filter: { q: settings.query } } : {}),
-        page: { limit: count + records.length, offset, total: 0 },
-      }, undefined, options);
-      for (const discussion of result) {
-        if (!seen.has(discussion.id())) { records.push(discussion); seen.add(discussion.id()); }
-        if (records.length === count) break;
-      }
-      if (!result.length || !result.payload?.links?.next) break;
-      offset += result.length;
+  }
+
+  onremove(vnode) {
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+    super.onremove(vnode);
+  }
+}
+
+export class DiscussionsWidget extends RealtimeDataWidget {
+  oninit(vnode) {
+    this.pending = new Set();
+    this.candidates = new Map();
+    this.eventNumber = 0;
+    super.oninit(vnode);
+  }
+
+  queueUpdate(id) {
+    if (this.pending.has(id)) return;
+    this.pending.add(id);
+    this.startCountdown();
+    m.redraw();
+  }
+
+  startCountdown() {
+    const seconds = Number(app.forum.attribute('flarum-realtime.release-discussion-updates-interval'));
+    if (!(seconds > 0) || this.timer || this.refreshing || this.retry || !this.pending.size) return;
+    this.seconds = seconds;
+    const deadline = Date.now() + seconds * 1000;
+    this.timer = setInterval(() => {
+      this.seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      if (this.seconds === 0) this.release();
+      else m.redraw();
+    }, 1000);
+  }
+
+  async release(reconnected = false) {
+    if (this.refreshing || (!reconnected && !this.pending.size)) return;
+    clearInterval(this.timer);
+    this.timer = null;
+    const batch = this.pending;
+    this.pending = new Set();
+    this.refreshing = true;
+    this.retry = false;
+    const success = await this.load(true);
+    if (!this.unsubscribe) return;
+    this.refreshing = false;
+    if (!success && batch.size) {
+      for (const id of batch) this.pending.add(id);
+      this.retry = true;
     }
-    return records;
+    this.startCountdown();
+    m.redraw();
+  }
+
+  updateButton() {
+    if (!this.pending.size || this.refreshing) return null;
+    const auto = !!this.timer;
+    const label = this.retry ? t('forum.refresh_retry') : app.translator.trans('flarum-realtime.forum.push.discussion-list-new-activity' + (auto ? '-with-auto-release' : ''), {
+      count: this.pending.size, releaseTimeout: this.seconds,
+    });
+    return m(Button, { className: 'Button DiscussionList-update', 'aria-live': 'polite', 'aria-atomic': 'true', onclick: () => this.release() }, label);
   }
 
   view() {
+    return [this.updateButton(), this.content()];
+  }
+
+  fetch() {
+    const revision = this.revision;
+    return discussionCollection(this.attrs.settings, false, () => this.revision === revision);
+  }
+
+  discard(id) {
+    if (!this.pending.delete(id)) return;
+    if (!this.pending.size) {
+      clearInterval(this.timer);
+      this.timer = null;
+      this.retry = false;
+    }
+    m.redraw();
+  }
+
+  activity(event, id, discussion) {
+    if (event === 'reconnected') return this.release(true);
+    const displayed = this.records.some((record) => record.id() === id);
+    if (event === 'removed') {
+      this.candidates.delete(id);
+      this.discard(id);
+      // An item the reader lost access to must leave immediately, even in
+      // manual mode. With a removed post the row can contain its excerpt.
+      if (displayed || this.loading || this.refreshing) {
+        this.records = this.records.filter((record) => record.id() !== id);
+        m.redraw();
+        this.load(true);
+      }
+      return;
+    }
+    if (displayed) return this.queueUpdate(id);
+    if (!mayEnterCollection(this.attrs.settings, this.records, id, discussion)) {
+      this.candidates.delete(id);
+      this.discard(id);
+      return;
+    }
+    this.candidates.set(id, ++this.eventNumber);
+    this.scheduleCheck();
+  }
+
+  scheduleCheck(delay = 200) {
+    if (!this.checking && !this.checkTimer && this.candidates.size) {
+      this.checkTimer = setTimeout(() => this.checkCandidates(), delay);
+    }
+  }
+
+  async checkCandidates() {
+    this.checkTimer = null;
+    this.checking = true;
+    const batch = new Map(this.candidates);
+    try {
+      const visible = new Set(await discussionCollection(this.attrs.settings, true));
+      if (!this.unsubscribe) return;
+      for (const [id, event] of batch) {
+        if (this.candidates.get(id) !== event) continue;
+        this.candidates.delete(id);
+        if (visible.has(id)) this.queueUpdate(id);
+        else this.discard(id);
+      }
+      this.checkFailed = false;
+    } catch {
+      // Retry one transient failure, then retain the candidates until the
+      // next event. A failed membership check must never announce a match.
+      if (this.checkFailed) return;
+      this.checkFailed = true;
+    } finally {
+      this.checking = false;
+    }
+    if (this.unsubscribe) this.scheduleCheck(this.checkFailed ? 1500 : 200);
+  }
+
+  onremove(vnode) {
+    clearTimeout(this.checkTimer);
+    clearInterval(this.timer);
+    this.candidates.clear();
+    super.onremove(vnode);
+  }
+
+  content() {
     const status = this.status();
     if (status) return status;
     const featured = !!this.attrs.settings.featured;
@@ -194,10 +322,62 @@ export class UsersWidget extends DataWidget {
   }
 }
 
-export class StatsWidget extends DataWidget {
-  async fetch() {
-    const result = await app.request({ url: app.forum.attribute('apiUrl') + '/diy-homepage/stats', params: { widget: this.attrs.widget.id }, errorHandler: () => {} });
-    return result.items;
+export class StatsWidget extends RealtimeDataWidget {
+  oninit(vnode) {
+    super.oninit(vnode);
+    const settings = this.attrs.settings;
+    this.metrics = settings.stats || defaultStats();
+    this.onlineIds = new Set(this.metrics.filter((item) => item.metric === 'online' && item.enabled !== false).map((item) => item.id));
+    const hasOnline = this.loading || this.records.some((row) => this.onlineIds.has(row.id));
+    if (settings.realtime !== false && this.onlineIds.size && hasOnline && app.forum.attribute('diyHomepage.canViewOnlineCount')) {
+      this.stopOnline = listenToOnlineActivity(() => this.load(true, 'online'));
+    }
+  }
+
+  onremove(vnode) {
+    this.stopOnline?.();
+    this.stopOnline = null;
+    super.onremove(vnode);
+  }
+
+  activity() {
+    this.load(true);
+  }
+
+  // Serialize both request types. A pending full snapshot covers any online
+  // updates received before that read starts.
+  async load(background = false, scope = 'all') {
+    if (this.reading) {
+      if (this.nextRead !== 'all') this.nextRead = scope;
+      return;
+    }
+    this.reading = true;
+    try {
+      do {
+        this.nextRead = null;
+        await super.load(background, this.error ? 'all' : scope);
+        scope = this.nextRead;
+        background = true;
+      } while (scope && (this.unsubscribe || this.stopOnline) && (scope === 'all' || (this.stopOnline && !document.hidden)));
+    } finally {
+      this.reading = false;
+    }
+  }
+
+  async fetch(scope) {
+    const params = { widget: this.attrs.widget.id };
+    if (scope === 'online') params.only = 'online';
+    const { items } = await app.request({ url: app.forum.attribute('apiUrl') + '/diy-homepage/stats', params, background: true, errorHandler: () => {} });
+    if (this.stopOnline && !items.some((row) => this.onlineIds.has(row.id))) {
+      this.stopOnline();
+      this.stopOnline = null;
+    }
+    if (scope !== 'online') return items;
+    const byId = new Map(this.records.map((row) => [row.id, row]));
+    // Replace the online portion wholesale: revoked or disabled rows disappear.
+    for (const id of this.onlineIds) byId.delete(id);
+    for (const row of items) if (this.onlineIds.has(row.id)) byId.set(row.id, row);
+    return this.metrics.map((item) => byId.get(item.id)).filter(Boolean);
   }
 
   view() {
@@ -206,7 +386,7 @@ export class StatsWidget extends DataWidget {
     if (status) return status;
     return m('dl.DiyHome-stats', this.records.map((stat) => m('div', { key: stat.id }, [
       m('dt', { style: statsFontStyle(this.attrs.settings, 'label') }, [stat.icon && m(Icon, { name: stat.icon }), displayText(stat.label)]),
-      m('dd', { style: statsFontStyle(this.attrs.settings, 'number') }, m(CountUp, { value: stat.count, animate: this.attrs.settings.animateNumbers !== false })),
+      m('dd', { style: statsFontStyle(this.attrs.settings, 'number') }, m(CountUp, { value: stat.count, mode: statsAnimationMode(this.attrs.settings.animateNumbers) })),
     ])));
   }
 

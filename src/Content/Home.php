@@ -3,6 +3,7 @@
 namespace EdgeInfinity\DiyHomepage\Content;
 
 use EdgeInfinity\DiyHomepage\InitialData;
+use EdgeInfinity\DiyHomepage\HomeMode;
 use Flarum\Frontend\Document;
 use Flarum\Http\RequestUtil;
 use Flarum\Http\UrlGenerator;
@@ -24,7 +25,8 @@ class Home
 
     public function __invoke(Document $document, ServerRequestInterface $request): void
     {
-        RequestUtil::getActor($request)->assertCan('viewForum');
+        $actor = RequestUtil::getActor($request);
+        $actor->assertCan('viewForum');
         $title = $this->settings->get('edgeinfinity-diy-homepage.nav_label')
             ?: $this->translator->trans('edgeinfinity-diy-homepage.forum.home');
         $description = $this->settings->get('edgeinfinity-diy-homepage.hero_subtitle')
@@ -32,7 +34,7 @@ class Home
         $allUrl = $this->url->to('forum')->base().'/all';
         $document->title = $title;
         $document->meta['description'] = $description;
-        $document->canonicalUrl = $this->url->to('forum')->base().'/home';
+        $document->canonicalUrl = $this->url->to('forum')->path(HomeMode::usesHome($this->settings, $actor->isGuest()) ? '' : 'home');
         $document->content = $this->view->make('edgeinfinity-diy-homepage::home', compact('title', 'description', 'allUrl'));
         $document->payload['diyHomepageData'] = $this->initialData->forRequest($request);
     }
